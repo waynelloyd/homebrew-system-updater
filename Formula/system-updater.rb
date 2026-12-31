@@ -5,8 +5,8 @@ class SystemUpdater < Formula
   # 1. Create a new release tag in the `system-updater` repository (e.g., v1.0.1).
   # 2. Get the .tar.gz URL and its SHA256 hash from the new release page.
   # 3. Update the `url` and `sha256` below.
-  url "https://github.com/waynelloyd/homebrew-system-updater/archive/refs/tags/v1.1.16.tar.gz"
-  sha256 "3b15d7727ca1753394e8403c7fab88c601fcb05645a366e85fe2bf376f8ad158"
+  url "https://github.com/waynelloyd/homebrew-system-updater/archive/refs/tags/v1.1.17.tar.gz"
+  sha256 "e0b378751ae683a58084bbc26e520dfa82323d016e04a4ab2bc46d637a548596"
   license "MIT"
 
   def install
