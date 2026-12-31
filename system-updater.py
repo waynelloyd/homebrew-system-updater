@@ -4,6 +4,7 @@ System Update Script
 Handles updates for Omarchy/Fedora/Ubuntu, snap refresh, docker-compose pull, and docker system prune
 """
 
+import builtins
 import subprocess
 import sys
 import os
@@ -11,6 +12,7 @@ import argparse
 import platform
 import json
 import codecs
+import re
 import shutil
 from pathlib import Path
 import time
@@ -19,12 +21,67 @@ import threading
 import yaml
 
 # Define the script version. Remember to update this for each new release.
-__version__ = "1.1.17"
+__version__ = "1.1.18"
 
 # Global list to store pending actions
 pending_actions = []
 # Global list to store failures/issues that need attention
 failures = []
+
+# Global flag controlling emoji output (enabled by default; disable with --no-emoji)
+USE_EMOJI = True
+
+_EMOJI_ASCII_MAP = {
+    '✅': '[OK]',
+    '❌': '[ERR]',
+    '⚠': '[WARN]',
+    'ℹ': '[INFO]',
+    '📋': '[LIST]',
+    '🔄': '[SYNC]',
+    '⊘': '[SKIP]',
+    '🤔': '[?]',
+    '📦': '[PKG]',
+    '🧹': '[CLEAN]',
+    '⏹': '[STOP]',
+    '🗑': '[RM]',
+    '🚀': '[START]',
+    '🎉': '[OK]',
+    '🚨': '[!]',
+    '🔍': '[SEARCH]',
+    '🐳': '',
+    '🛠': '',
+    '🔔': '',
+    '🔧': '',
+    '📊': '',
+}
+
+_EMOJI_PATTERN = re.compile(
+    '(' + '|'.join(re.escape(icon) for icon in _EMOJI_ASCII_MAP) + ')\ufe0f?([ ]*)'
+)
+
+def format_output_text(text):
+    """Replace emoji icons with ASCII labels when USE_EMOJI is False."""
+    if USE_EMOJI or not isinstance(text, str):
+        return text
+
+    def _replace(match):
+        label = _EMOJI_ASCII_MAP[match.group(1)]
+        spaces = match.group(2)
+        if not label:
+            return ''
+        return f"{label} " if spaces else label
+
+    return _EMOJI_PATTERN.sub(_replace, text)
+
+def print(*args, **kwargs):
+    if not USE_EMOJI:
+        args = tuple(format_output_text(arg) if isinstance(arg, str) else arg for arg in args)
+    builtins.print(*args, **kwargs)
+
+def input(prompt=""):
+    if not USE_EMOJI and isinstance(prompt, str):
+        prompt = format_output_text(prompt)
+    return builtins.input(prompt)
 
 def run_command(command, description, auto_yes=False, env=None):
     """Run a command and handle output, recording failures into `failures`"""
@@ -2004,6 +2061,7 @@ def interactive_configure(config, os_type):
             new_config[key] = value
 
     # Common options
+    set_config_val('no-emoji', ask_bool('Disable emoji icons in output by default?', config_get_bool(config, 'no-emoji', 'no_emoji', False)))
     set_config_val('skip-os-updates', ask_bool('Skip OS updates by default?', config_get_bool(config, 'skip-os-updates', 'skip_os_updates', False)))
     set_config_val('skip-vscode', ask_bool('Skip VS Code extension updates by default?', config_get_bool(config, 'skip-vscode', 'skip_vscode', False)))
     set_config_val('skip-ai-agents', ask_bool('Skip local AI agent CLI updates by default?', config_get_bool(config, 'skip-ai-agents', 'skip_ai_agents', False)))
@@ -2097,6 +2155,8 @@ Command-line flags override config when provided. Run `--help` to see platform-s
                         help='Skip docker system prune')
     parser.add_argument('--skip-tmux', action='store_true', default=config_get_bool(config, 'skip-tmux', 'skip_tmux', False),
                         help='Skip tmux plugin updates (TPM)')
+    parser.add_argument('--no-emoji', action='store_true', default=config_get_bool(config, 'no-emoji', 'no_emoji', False),
+                        help='Disable emoji icons in output and use plain ASCII labels instead')
     parser.add_argument('--print-config', action='store_true', default=False,
                         help='Print the effective configuration (config file merged with CLI flags) and exit')
     parser.add_argument('--configure', action='store_true', default=False,
@@ -2126,6 +2186,9 @@ Command-line flags override config when provided. Run `--help` to see platform-s
 
     args = parser.parse_args()
 
+    global USE_EMOJI
+    USE_EMOJI = not args.no_emoji
+
     # Print effective config and exit if --print-config is set
     if args.print_config:
         # Reload config to ensure latest values are used
@@ -2133,6 +2196,7 @@ Command-line flags override config when provided. Run `--help` to see platform-s
 
         # Compute effective config: start with defaults, override with config file, then CLI flags
         effective_config = {
+            'no_emoji': args.no_emoji,
             'skip_os_updates': config_get_bool(config, 'skip-os-updates', 'skip_os_updates', False),
             'skip_vscode': config_get_bool(config, 'skip-vscode', 'skip_vscode', False),
             'skip_ai_agents': config_get_bool(config, 'skip-ai-agents', 'skip_ai_agents', False),

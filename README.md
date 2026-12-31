@@ -39,6 +39,9 @@ system-updater -i
 # Skip specific tasks
 system-updater --skip-os-updates --skip-firmware
 system-updater --skip-docker-pull --skip-docker-prune
+
+# Disable emoji icons and use plain ASCII labels
+system-updater --no-emoji
 ```
 
 ### Command Line Options
@@ -60,6 +63,7 @@ system-updater --skip-docker-pull --skip-docker-prune
 | `--skip-docker-prune` | Skip Docker cleanup |
 | `--apply-firmware` | Automatically apply firmware updates without prompting (Linux) |
 | `--service-restart` | Automatically restart services needing restart without prompting (Fedora/RHEL) |
+| `--no-emoji` | Disable emoji icons in output and use plain ASCII labels instead |
 | `--configure` | Launch interactive configuration wizard |
 | `--print-config` | Show effective configuration and exit |
 | `--version` | Show script version and exit |
@@ -72,6 +76,7 @@ Default options can be saved in `~/.config/system-updater/config.json` (CLI flag
 
 ```json
 {
+  "no-emoji": false,
   "skip-docker-prune": true,
   "skip-vscode": false,
   "skip-tmux": true,
@@ -80,6 +85,9 @@ Default options can be saved in `~/.config/system-updater/config.json` (CLI flag
 ```
 
 ## Changelog
+
+### v1.1.18
+- **Added**: Optional `--no-emoji` flag (and `no-emoji` config option) to replace emoji icons with plain ASCII labels in output.
 
 ### v1.1.17
 - **Fixed**: Suppressed upstream Node.js deprecation warnings during VS Code extension updates using `NODE_NO_WARNINGS=1` (since VS Code's CLI wrapper unsets `NODE_OPTIONS`).
@@ -96,10 +104,6 @@ Default options can be saved in `~/.config/system-updater/config.json` (CLI flag
 - **Added**: VS Code stable and Insiders extension updates with version change reporting.
 - **Changed**: Fedora/RHEL upgrades now refresh repository metadata before updating.
 - **Improved**: Task summary now separates completed, skipped, and option-disabled tasks.
-
-### v1.1.13
-- **Fixed**: Fedora/RHEL restart checks now display DNF prompts in the terminal so interactive prompts don't appear hung.
-- **Fixed**: Improved reboot detection when DNF warns that updated services require a reboot.
 
 ## License
 
