@@ -19,7 +19,7 @@ import threading
 import yaml
 
 # Define the script version. Remember to update this for each new release.
-__version__ = "1.1.15"
+__version__ = "1.1.16"
 
 # Global list to store pending actions
 pending_actions = []
@@ -839,8 +839,154 @@ def update_vscode_extensions():
             success = False
     return success
 
+
+def _is_user_local_path(path):
+    """Return True if path resolves inside the user's home directory and is not Homebrew-managed."""
+    try:
+        resolved = Path(path).resolve()
+        home = Path.home().resolve()
+        resolved.relative_to(home)
+    except (OSError, ValueError):
+        return False
+
+    homebrew_markers = {'Cellar', 'Caskroom', '.linuxbrew'}
+    return homebrew_markers.isdisjoint(resolved.parts)
+
+
+def _find_local_ai_agent_binary(executable, fallback_paths):
+    """Find a user-local executable for an AI agent CLI, leaving system/Homebrew installs untouched."""
+    which_path = shutil.which(executable)
+    if which_path:
+        candidate = Path(which_path)
+        if candidate.is_file() and os.access(str(candidate), os.X_OK) and _is_user_local_path(candidate):
+            return str(candidate), candidate.resolve()
+        # Respect active system/Homebrew/IDE-managed binary on PATH
+        return None
+
+    for candidate in fallback_paths:
+        candidate_path = Path(candidate)
+        if candidate_path.is_file() and os.access(str(candidate_path), os.X_OK) and _is_user_local_path(candidate_path):
+            return str(candidate_path), candidate_path.resolve()
+
+    return None
+
+
+def update_ai_agents():
+    """Update user-local AI agent CLI installs under $HOME (leaves system/Homebrew installs untouched)."""
+    home = Path.home()
+    agent_specs = (
+        {
+            'name': 'Antigravity CLI',
+            'executable': 'agy',
+            'fallback_paths': [home / '.local' / 'bin' / 'agy'],
+            'native_update_args': ['update'],
+            'npm_package': None,
+        },
+        {
+            'name': 'Claude Code',
+            'executable': 'claude',
+            'fallback_paths': [
+                home / '.local' / 'bin' / 'claude',
+                home / '.claude' / 'local' / 'claude',
+            ],
+            'native_update_args': ['update'],
+            'npm_package': '@anthropic-ai/claude-code',
+        },
+        {
+            'name': 'OpenAI Codex CLI',
+            'executable': 'codex',
+            'fallback_paths': [home / '.local' / 'bin' / 'codex'],
+            'native_update_args': ['update'],
+            'npm_package': '@openai/codex',
+        },
+        {
+            'name': 'Gemini CLI',
+            'executable': 'gemini',
+            'fallback_paths': [],
+            'native_update_args': None,
+            'npm_package': '@google/gemini-cli',
+        },
+        {
+            'name': 'OpenCode',
+            'executable': 'opencode',
+            'fallback_paths': [
+                home / '.opencode' / 'bin' / 'opencode',
+                home / '.local' / 'bin' / 'opencode',
+            ],
+            'native_update_args': ['upgrade'],
+            'npm_package': '@opencode/cli',
+        },
+        {
+            'name': 'GitHub Copilot CLI',
+            'executable': 'copilot',
+            'fallback_paths': [],
+            'native_update_args': None,
+            'npm_package': '@github/copilot',
+        },
+    )
+
+    def get_agent_version(binary):
+        try:
+            result = subprocess.run(
+                [binary, '--version'],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+        except (OSError, FileNotFoundError):
+            return None
+        if result.returncode != 0:
+            return None
+        output = result.stdout.strip() or result.stderr.strip()
+        if not output:
+            return None
+        return output.splitlines()[0].strip()
+
+    agents_to_update = []
+    for spec in agent_specs:
+        found = _find_local_ai_agent_binary(spec['executable'], spec['fallback_paths'])
+        if not found:
+            continue
+        binary, resolved = found
+
+        if spec['npm_package'] and 'node_modules' in resolved.parts:
+            sibling_npm = Path(binary).parent / 'npm'
+            npm_cmd = str(sibling_npm) if sibling_npm.is_file() and os.access(str(sibling_npm), os.X_OK) else shutil.which('npm')
+            if not npm_cmd:
+                msg = f"npm not found; cannot update local {spec['name']} ({binary})"
+                print(f"⚠️  {msg}")
+                failures.append(msg)
+                continue
+            update_cmd = [npm_cmd, 'install', '-g', f"{spec['npm_package']}@latest"]
+        elif spec['native_update_args']:
+            update_cmd = [binary] + list(spec['native_update_args'])
+        else:
+            continue
+
+        agents_to_update.append((spec['name'], binary, update_cmd))
+
+    if not agents_to_update:
+        return None
+
+    success = True
+    for name, binary, update_cmd in agents_to_update:
+        before_version = get_agent_version(binary)
+        update_success = run_command(update_cmd, f"Updating {name}")
+        after_version = get_agent_version(binary)
+
+        if update_success:
+            if before_version and after_version:
+                if before_version != after_version:
+                    print(f"📦 {name} updated: {before_version} -> {after_version}")
+                else:
+                    print(f"ℹ️  {name} is already up to date ({after_version})")
+        else:
+            success = False
+
+    return success
+
 def run_dnf_services_check():
-    command = ['dnf', 'needs-restarting', '-s']
+    command = ['dnf', '-q', 'needs-restarting', '-s']
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                stdin=None, text=True)
     stderr_output = []
@@ -986,7 +1132,7 @@ def check_fedora_restart_needs(auto_yes=False, service_restart=False):
         print("⚠️  Could not check service restart requirements")
 
     # Check if system reboot is needed
-    reboot_result = subprocess.run(['dnf', 'needs-restarting', '-r'],
+    reboot_result = subprocess.run(['dnf', '-q', 'needs-restarting', '-r'],
                                    stdout=subprocess.PIPE, stderr=None, stdin=None,
                                    text=True, check=False)
 
@@ -1863,6 +2009,7 @@ def interactive_configure(config, os_type):
     # Common options
     set_config_val('skip-os-updates', ask_bool('Skip OS updates by default?', config_get_bool(config, 'skip-os-updates', 'skip_os_updates', False)))
     set_config_val('skip-vscode', ask_bool('Skip VS Code extension updates by default?', config_get_bool(config, 'skip-vscode', 'skip_vscode', False)))
+    set_config_val('skip-ai-agents', ask_bool('Skip local AI agent CLI updates by default?', config_get_bool(config, 'skip-ai-agents', 'skip_ai_agents', False)))
     set_config_val('skip-vim', ask_bool('Skip vim plugin updates by default?', config_get_bool(config, 'skip-vim', 'skip_vim', False)))
     set_config_val('skip-tmux', ask_bool('Skip tmux plugin updates (TPM) by default?', config_get_bool(config, 'skip-tmux', 'skip_tmux', False)))
     set_config_val('skip-pip', ask_bool('Skip pip package updates by default?', config_get_bool(config, 'skip-pip', 'skip_pip', False)))
@@ -1941,6 +2088,8 @@ Command-line flags override config when provided. Run `--help` to see platform-s
                         help='Skip operating system updates (e.g., macOS softwareupdate, apt/dnf upgrade)')
     parser.add_argument('--skip-vscode', action='store_true', default=config_get_bool(config, 'skip-vscode', 'skip_vscode', False),
                         help='Skip Visual Studio Code extension updates')
+    parser.add_argument('--skip-ai-agents', action='store_true', default=config_get_bool(config, 'skip-ai-agents', 'skip_ai_agents', False),
+                        help='Skip local AI agent CLI updates (e.g., agy, claude, codex, gemini, opencode)')
     parser.add_argument('--skip-vim', action='store_true', default=config_get_bool(config, 'skip-vim', 'skip_vim', False),
                         help='Skip vim plugin updates')
     parser.add_argument('--skip-pip', action='store_true', default=config_get_bool(config, 'skip-pip', 'skip_pip', False),
@@ -1989,6 +2138,7 @@ Command-line flags override config when provided. Run `--help` to see platform-s
         effective_config = {
             'skip_os_updates': config_get_bool(config, 'skip-os-updates', 'skip_os_updates', False),
             'skip_vscode': config_get_bool(config, 'skip-vscode', 'skip_vscode', False),
+            'skip_ai_agents': config_get_bool(config, 'skip-ai-agents', 'skip_ai_agents', False),
             'skip_vim': config_get_bool(config, 'skip-vim', 'skip_vim', False),
             'skip_pip': config_get_bool(config, 'skip-pip', 'skip_pip', False),
             'skip_docker_pull': config_get_bool(config, 'skip-docker-pull', 'skip_docker_pull', False),
@@ -2099,6 +2249,11 @@ Command-line flags override config when provided. Run `--help` to see platform-s
             disabled_tasks.append("VS Code extension updates")
         else:
             record_task_result("VS Code extension updates", update_vscode_extensions())
+
+        if args.skip_ai_agents:
+            disabled_tasks.append("Local AI agent CLI updates")
+        else:
+            record_task_result("Local AI agent CLI updates", update_ai_agents())
 
     # Docker operations (cross-platform)
     docker_available = False

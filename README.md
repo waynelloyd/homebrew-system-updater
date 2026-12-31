@@ -6,7 +6,7 @@ A cross-platform update script for Linux and macOS that keeps your system packag
 
 - **Linux**: System packages on Ubuntu/Debian (`apt`), Fedora/RHEL (`dnf`), Arch (`yay`/`pacman`), and Omarchy (`omarchy`), plus Snap, Flatpak, and firmware (`fwupdmgr`). On Fedora/RHEL, also checks for services and reboots required after updates.
 - **macOS**: macOS software updates, Homebrew (formulae & casks), Mac App Store (`mas`), Ruby Gems, npm, and Oh My Zsh.
-- **Developer Tools (Linux & macOS)**: `pip3`, Vim plugins (Vundle & vim-plug), VS Code / VS Code Insiders extensions, and Tmux plugins (TPM).
+- **Developer Tools (Linux & macOS)**: `pip3`, Vim plugins (Vundle & vim-plug), VS Code / VS Code Insiders extensions, Tmux plugins (TPM), and user-local AI agent CLIs (`agy`, `claude`, `codex`, `gemini`, `opencode`, and local npm `copilot`; system/Homebrew installs are left untouched).
 - **Docker (Linux & macOS)**: Pulls Docker Compose images, restarts only containers affected by updates, and cleans up dangling images.
 
 ## Installation
@@ -52,6 +52,7 @@ system-updater --skip-docker-pull --skip-docker-prune
 | `--skip-firmware` | Skip firmware updates (Linux) |
 | `--skip-pip` | Skip Python `pip` updates |
 | `--skip-vscode` | Skip VS Code / Insiders extension updates |
+| `--skip-ai-agents` | Skip user-local AI agent CLI updates |
 | `--skip-vim` | Skip Vim plugin updates (Vundle & vim-plug) |
 | `--skip-tmux` | Skip Tmux plugin updates (TPM) |
 | `--skip-omz` | Skip Oh My Zsh updates (macOS) |
@@ -80,6 +81,10 @@ Default options can be saved in `~/.config/system-updater/config.json` (CLI flag
 
 ## Changelog
 
+### v1.1.16
+- **Added**: User-local AI agent CLI updates (`agy`, `claude`, `codex`, `gemini`, `opencode`, and local npm `copilot`) with `--skip-ai-agents`.
+- **Improved**: Quieted DNF repository-loading chatter during Fedora/RHEL restart checks.
+
 ### v1.1.15
 - **Fixed**: Gracefully skips Fedora/RHEL restart checks with an install hint when the `dnf needs-restarting` plugin is missing.
 - **Improved**: Silenced upstream Node.js deprecation warnings during VS Code extension updates.
@@ -95,9 +100,6 @@ Default options can be saved in `~/.config/system-updater/config.json` (CLI flag
 
 ### v1.1.12
 - **Added**: Support for Omarchy and Arch Linux (`yay` with `pacman` fallback).
-
-### v1.1.11
-- **Changed**: Limited vim-plug update parallelism to 4 and enabled interactive progress output.
 
 ## License
 
