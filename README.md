@@ -81,6 +81,9 @@ Default options can be saved in `~/.config/system-updater/config.json` (CLI flag
 
 ## Changelog
 
+### v1.1.17
+- **Fixed**: Suppressed upstream Node.js deprecation warnings during VS Code extension updates using `NODE_NO_WARNINGS=1` (since VS Code's CLI wrapper unsets `NODE_OPTIONS`).
+
 ### v1.1.16
 - **Added**: User-local AI agent CLI updates (`agy`, `claude`, `codex`, `gemini`, `opencode`, and local npm `copilot`) with `--skip-ai-agents`.
 - **Improved**: Quieted DNF repository-loading chatter during Fedora/RHEL restart checks.
@@ -97,9 +100,6 @@ Default options can be saved in `~/.config/system-updater/config.json` (CLI flag
 ### v1.1.13
 - **Fixed**: Fedora/RHEL restart checks now display DNF prompts in the terminal so interactive prompts don't appear hung.
 - **Fixed**: Improved reboot detection when DNF warns that updated services require a reboot.
-
-### v1.1.12
-- **Added**: Support for Omarchy and Arch Linux (`yay` with `pacman` fallback).
 
 ## License
 

@@ -19,7 +19,7 @@ import threading
 import yaml
 
 # Define the script version. Remember to update this for each new release.
-__version__ = "1.1.16"
+__version__ = "1.1.17"
 
 # Global list to store pending actions
 pending_actions = []
@@ -775,13 +775,10 @@ def update_vscode_extensions():
         return None
 
     vscode_env = os.environ.copy()
-    existing_node_options = vscode_env.get('NODE_OPTIONS', '').strip()
-    if '--no-deprecation' not in existing_node_options.split():
-        vscode_env['NODE_OPTIONS'] = (
-            f"{existing_node_options} --no-deprecation"
-            if existing_node_options
-            else '--no-deprecation'
-        )
+    # VS Code's CLI wrapper explicitly unsets NODE_OPTIONS before launching Electron,
+    # so use NODE_NO_WARNINGS=1 (which is preserved) to silence upstream Node warnings
+    # like DEP0169 (url.parse() DeprecationWarning).
+    vscode_env['NODE_NO_WARNINGS'] = '1'
 
     def get_extension_versions(command, display_name):
         try:
