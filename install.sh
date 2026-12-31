@@ -37,6 +37,12 @@ fi
 # Make executable
 chmod +x "$INSTALL_PATH"
 
+# Determine installed version (fall back to parsing __version__ if dependencies like PyYAML aren't installed yet)
+INSTALLED_VERSION="$("$INSTALL_PATH" --version 2>/dev/null | awk '{print $NF}' || true)"
+if [[ -z "$INSTALLED_VERSION" ]]; then
+    INSTALLED_VERSION="$(sed -n 's/^__version__[[:space:]]*=[[:space:]]*["'\'']\([^"'\'']*\)["'\''].*/\1/p' "$INSTALL_PATH" | head -n 1 || true)"
+fi
+
 # Add to PATH if not already there (for user install)
 if [[ $EUID -ne 0 ]] && [[ ":$PATH:" != *":$INSTALL_DIR:"* ]]; then
     echo "📝 Adding $INSTALL_DIR to PATH..."
@@ -55,6 +61,9 @@ fi
 
 echo "✅ System Updater installed successfully!"
 echo "📍 Installed to: $INSTALL_PATH"
+if [[ -n "$INSTALLED_VERSION" ]]; then
+    echo "🏷️  Installed version: $INSTALLED_VERSION"
+fi
 echo ""
 echo "Usage:"
 echo "  $SCRIPT_NAME -y          # Run all updates with auto-confirmation"

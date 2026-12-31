@@ -19,14 +19,14 @@ import threading
 import yaml
 
 # Define the script version. Remember to update this for each new release.
-__version__ = "1.1.14"
+__version__ = "1.1.15"
 
 # Global list to store pending actions
 pending_actions = []
 # Global list to store failures/issues that need attention
 failures = []
 
-def run_command(command, description, auto_yes=False):
+def run_command(command, description, auto_yes=False, env=None):
     """Run a command and handle output, recording failures into `failures`"""
     print(f"\n{'='*50}")
     print(f"Running: {description}")
@@ -41,7 +41,7 @@ def run_command(command, description, auto_yes=False):
             elif any(cmd in command for cmd in ['pacman', 'yay']):
                 command.append('--noconfirm')
         
-        subprocess.run(command, check=True, capture_output=False) # Modified: Removed unused 'result =' assignment
+        subprocess.run(command, check=True, capture_output=False, env=env) # Modified: Removed unused 'result =' assignment
         print(f"✅ {description} completed successfully")
         return True
     except subprocess.CalledProcessError as e:
@@ -774,6 +774,15 @@ def update_vscode_extensions():
     if not commands:
         return None
 
+    vscode_env = os.environ.copy()
+    existing_node_options = vscode_env.get('NODE_OPTIONS', '').strip()
+    if '--no-deprecation' not in existing_node_options.split():
+        vscode_env['NODE_OPTIONS'] = (
+            f"{existing_node_options} --no-deprecation"
+            if existing_node_options
+            else '--no-deprecation'
+        )
+
     def get_extension_versions(command, display_name):
         try:
             result = subprocess.run(
@@ -781,6 +790,7 @@ def update_vscode_extensions():
                 check=True,
                 capture_output=True,
                 text=True,
+                env=vscode_env,
             )
         except subprocess.CalledProcessError as e:
             msg = f"Could not list {display_name} extensions (exit code {e.returncode})"
@@ -806,6 +816,7 @@ def update_vscode_extensions():
         update_success = run_command(
             [command, '--update-extensions'],
             f"Updating {display_name} extensions",
+            env=vscode_env,
         )
         after_versions = get_extension_versions(command, display_name)
 
@@ -859,13 +870,48 @@ def run_dnf_services_check():
     return subprocess.CompletedProcess(command, returncode, stdout, ''.join(stderr_output))
 
 
+def is_dnf_needs_restarting_available():
+    """Return True if the dnf needs-restarting plugin/subcommand is available."""
+    try:
+        result = subprocess.run(
+            ['dnf', 'needs-restarting', '--help'],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        return False
+    return result.returncode == 0
+
+
 def check_fedora_restart_needs(auto_yes=False, service_restart=False):
     """Check for services and system restart needs on Fedora/RHEL systems"""
     # Check if dnf is available
     try:
-        subprocess.run(['dnf', '--version'], check=True, capture_output=True)
+        dnf_version = subprocess.run(
+            ['dnf', '--version'],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
     except (subprocess.CalledProcessError, FileNotFoundError):
         return None  # Skip if dnf is not available
+
+    # Check if the needs-restarting plugin is installed before running checks
+    if not is_dnf_needs_restarting_available():
+        is_dnf5 = 'dnf5' in (dnf_version.stdout + dnf_version.stderr).lower()
+        install_cmd = (
+            "sudo dnf install 'dnf5-command(needs-restarting)'"
+            if is_dnf5
+            else "sudo dnf install 'dnf-command(needs-restarting)'"
+        )
+        msg = (
+            "dnf needs-restarting plugin is not installed; skipping restart check. "
+            f"Install with: {install_cmd}"
+        )
+        print(f"\n⚠️  {msg}")
+        pending_actions.append(msg)
+        return None
 
     print(f"\n{'='*50}")
     print("Running: Checking for restart requirements")
